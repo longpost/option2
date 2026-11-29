@@ -8,7 +8,8 @@ ASOF="2026-11-27"
 def first_approach(gap, close_gap, start, near, rebound):
     # Intraday extreme is authoritative; a previous touch or distinct reversal invalidates the setup.
     g=np.asarray(gap[start:]); c=np.asarray(close_gap[start:])
-    if len(g)==0 or np.min(g)<=0 or not 0<g[-1]<=near or not 0<c[-1]<=near:return False
+    if len(g)==0 or np.min(g)<-1e-9 or not 0<=g[-1]<=near or not 0<=c[-1]<=near:return False
+    if np.any(g[:-1]<=1e-9):return False
     idx=np.flatnonzero(g<=near)
     if not len(idx):return False
     f=int(idx[0])
@@ -22,12 +23,14 @@ def candle(a,dates,ticker):
     for i in range(n-10,n-1):
         vr=v[i]/max(1,np.mean(v[i-20:i]))
         br=abs(c[i]-o[i])/max(1e-8,np.mean(abs(c[i-20:i]-o[i-20:i])))
-        if max(vr,br)<2:continue
+        is_max_volume=v[i]>=np.max(v[n-10:]) and vr>=2
+        is_max_body=abs(c[i]-o[i])>=np.max(abs(c[n-10:]-o[n-10:])) and br>=2
+        if not (is_max_volume or is_max_body):continue
         u,d=h[i],l[i];w=u-d
         if w<=0 or max(h[i+1:])>u or min(l[i+1:])<d:continue
         for side,gap,cgap in [("upper",(u-h)/w,(u-c)/w),("lower",(l-d)/w,(c-d)/w)]:
             if not first_approach(gap,cgap,i+1,.25,.05):continue
-            hits.append(dict(ticker=ticker,side=side,event=dates[i],volume_ratio=round(vr,3),body_ratio=round(br,3),upper=round(u,4),lower=round(d,4),close=round(c[-1],4),edge_gap=round(gap[-1]*100,2),close_gap=round(cgap[-1]*100,2),following_ohlc=a[i+1:,:4].round(4).tolist(),event_ohlc=a[i,:4].round(4).tolist()))
+            hits.append(dict(ticker=ticker,side=side,event=dates[i],max_volume=bool(is_max_volume),max_body=bool(is_max_body),volume_ratio=round(vr,3),body_ratio=round(br,3),upper=round(u,4),lower=round(d,4),close=round(c[-1],4),edge_gap=round(gap[-1]*100,2),close_gap=round(cgap[-1]*100,2),following_ohlc=a[i+1:,:4].round(4).tolist(),event_ohlc=a[i,:4].round(4).tolist()))
     return sorted(hits,key=lambda x:x["close_gap"])[:1]
 
 def platform(a,dates,ticker):
@@ -59,7 +62,8 @@ def tests():
     assert not first_approach([.8,0,.1],[.9,.1,.2],0,.25,.05)
     assert not first_approach([.8,.05,.2],[.9,.1,.24],0,.25,.05)
     assert not first_approach([.8,.3,.2],[.9,.4,.5],0,.25,.05)
-    print("QA_TESTS_PASS 5",flush=True)
+    assert first_approach([.8,.3,0],[.9,.4,.1],0,.25,.05)
+    print("QA_TESTS_PASS 6",flush=True)
 
 def main():
     tests()
@@ -75,7 +79,7 @@ def main():
             if not np.isfinite(a).all() or np.any(a[:,1]<np.maximum(a[:,0],a[:,3])) or np.any(a[:,2]>np.minimum(a[:,0],a[:,3])):raise ValueError("invalid OHLC")
             valid+=1
             hits["candle"].extend(candle(a,dates,f.stem))
-            hits["platform"].extend(platform(a,dates,f.stem))
+             # Platform strategy runs separately in platform_recheck.py.
         except Exception as e:errors.append([f.stem,str(e)])
     result=dict(asof=ASOF,valid=valid,errors=errors,**hits)
     Path("qa_results.json").write_text(json.dumps(result,indent=2))

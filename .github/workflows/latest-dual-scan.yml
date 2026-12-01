@@ -1,0 +1,29 @@
+name: Latest approved dual scan
+on:
+  push:
+    branches:
+      - research/strict-platform-screen-20261126
+    paths:
+      - 'stock_research/latest_dual_scan.py'
+      - '.github/workflows/latest-dual-scan.yml'
+  workflow_dispatch:
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: pip install numpy pandas pyarrow requests yfinance lxml html5lib
+      - run: python stock_research/latest_dual_scan.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: latest-dual-results
+          path: |
+            latest_dual_results.json
+            ohlcv_cache/

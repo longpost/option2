@@ -1,0 +1,33 @@
+name: Six category platform and candle validation
+on:
+  push:
+    branches:
+      - research/strict-platform-screen-20261126
+    paths:
+      - 'stock_research/platform_four_way.py'
+      - '.github/workflows/platform-four-way.yml'
+  workflow_dispatch:
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: pip install numpy pandas pyarrow requests
+      - uses: actions/download-artifact@v4
+        with:
+          name: latest-dual-results
+          run-id: 47662351872
+          github-token: ${{ github.token }}
+      - run: python stock_research/platform_four_way.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: four-way-results
+          path: four_way_results.json

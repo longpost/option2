@@ -53,7 +53,7 @@ def leg(h,l,c,u,d,start,side):
     if g[-1]>np.min(g[f:])+.05 or cg[-1]>np.min(cg[f:])+.05:return None
     return dep,dep+1+f
 
-def internal(a,dates,t):
+def internal_reference(a,dates,t):
     o,h,l,c,v=a.T;n=len(c);hits={}
     ph=np.flatnonzero(h[3:-3]>=sliding_window_view(h,7).max(axis=1))+3
     pl=np.flatnonzero(l[3:-3]<=sliding_window_view(l,7).min(axis=1))+3
@@ -78,6 +78,60 @@ def internal(a,dates,t):
                     if np.mean((c[s:end]>=d-.10*w)&(c[s:end]<=u+.10*w))<.95:continue
                     if max(h[s:])>u+.12*w or min(l[s:])<d-.12*w:continue
                     if np.any(c[end:]>u) or np.any(c[end:]<d):continue
+                    ev=sorted([(i,1) for i in H]+[(i,0) for i in L])
+                    alt=sum(x[1]!=y[1] for x,y in zip(ev,ev[1:]))
+                    if alt<3:continue
+                    if abs(np.median(c[s:s+15])-np.median(c[end-15:end]))>.65*w:continue
+                    for side,kind,rail in [("upper","B2",u),("lower","A2",d)]:
+                        r=leg(h,l,c,u,d,end-1,side)
+                        if not r:continue
+                        dep,f=r;score=2*(len(H)+len(L))+alt
+                        x=dict(ticker=t,kind=kind,upper=round(u,4),lower=round(d,4),rail=round(rail,4),close=float(c[-1]),distance_pct=round(abs(c[-1]/rail-1)*100,3),platform_start=dates[s],platform_end=dates[end-1],platform_days=days,upper_tests=[dates[i] for i in H],lower_tests=[dates[i] for i in L],departure=dates[dep],first_near=dates[f],score=score,recent_ohlc=a[-12:,:4].round(4).tolist(),recent_dates=dates[-12:])
+                        if kind not in hits or score>hits[kind]["score"]:hits[kind]=x
+    return list(hits.values())
+
+def internal(a,dates,t):
+    o,h,l,c,v=a.T;n=len(c);hits={}
+    ph=np.flatnonzero(h[3:-3]>=sliding_window_view(h,7).max(axis=1))+3
+    pl=np.flatnonzero(l[3:-3]<=sliding_window_view(l,7).min(axis=1))+3
+    # Fit the platform before the current traverse, then keep its rails fixed.
+    for end in range(max(60,n-65),n-3):
+        for days in [60,75,90,105,120,150,180,210,240]:
+            s=end-days
+            if s<0:continue
+            hp=ph[(ph>=s)&(ph<end-3)];lp=pl[(pl>=s)&(pl<end-3)]
+            if len(hp)<2 or len(lp)<2:continue
+            maxh=float(np.max(h[s:]));minl=float(np.min(l[s:]));maxc=float(np.max(c[end:]));minc=float(np.min(c[end:]));last=c[-1]
+            # Necessary conditions derived from the original width and containment rules.
+            highs=[];lows=[];seenH=set();seenL=set()
+            for ai in hp:
+                H=hp[np.abs(h[hp]/h[ai]-1)<=.02]
+                if len(H)<2 or H[-1]-H[0]<max(12,days*.25):continue
+                key=tuple(H)
+                if key in seenH:continue
+                seenH.add(key)
+                u=float(np.median(h[H]))
+                if u<maxc or u<last:continue
+                highs.append((H,u))
+            if not highs:continue
+            for bi in lp:
+                L=lp[np.abs(l[lp]/l[bi]-1)<=.02]
+                if len(L)<2 or L[-1]-L[0]<max(12,days*.25):continue
+                key=tuple(L)
+                if key in seenL:continue
+                seenL.add(key)
+                d=float(np.median(l[L]))
+                if d>minc or d>last:continue
+                lows.append((L,d))
+            for H,u in highs:
+                for L,d in lows:
+                    w=u-d
+                    if d<=0 or not .04<=w/d<=.40:continue
+                    if not d<=c[-1]<=u:continue
+                    if min((u-c[-1])/u,(c[-1]-d)/d)>.04:continue
+                    if maxh>u+.12*w or minl<d-.12*w:continue
+                    if np.mean((c[s:end]>=d-.10*w)&(c[s:end]<=u+.10*w))<.95:continue
+                    if maxc>u or minc<d:continue
                     ev=sorted([(i,1) for i in H]+[(i,0) for i in L])
                     alt=sum(x[1]!=y[1] for x,y in zip(ev,ev[1:]))
                     if alt<3:continue

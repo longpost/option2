@@ -8,7 +8,7 @@ from scan_midcap import universe
 from platform_recheck import screen as platform, tests as platform_tests
 from qa_scan import candle, tests as candle_tests
 from platform_four_way import mirrored, internal, tests as six_tests
-ASOF="2026-12-09"
+ASOF="2026-12-10"
 def main():
     six_tests()
     names=sorted({str(t).replace(".","-") for t in set(pd.read_csv(BASE+"/manifest.csv")["ticker"].astype(str))|set(universe())})
@@ -18,7 +18,7 @@ def main():
     for k in range(0,len(names),40):
         batch=names[k:k+40]
         try:
-            data=yf.download(batch,start="2025-09-01",end="2026-12-10",auto_adjust=True,group_by="ticker",threads=True,progress=False,timeout=25)
+            data=yf.download(batch,start="2025-09-01",end="2026-12-11",auto_adjust=True,group_by="ticker",threads=True,progress=False,timeout=25)
         except Exception as e:
             out["failed"].extend([[t,str(e)] for t in batch]);continue
         for t in batch:
